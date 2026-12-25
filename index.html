@@ -71,12 +71,29 @@
           <span aria-hidden="true">←</span> Back to menu
         </button>
         <div class="world-hud__place">
-          <p>THE SOUTHERN SHOALS</p>
+          <p>LEVEL 1 · THE SOUTHERN SHOALS</p>
           <h1 id="world-title">Saltwind Cove</h1>
         </div>
-        <div class="world-hud__weather"><span></span> CALM TIDES <b>26°</b></div>
+        <div class="world-hud__stats" aria-label="Level status">
+          <div class="world-hud__score"><span>SCORE</span><strong id="score-value">0000</strong></div>
+          <div class="world-hud__meter">
+            <div><span>BOAT HULL</span><strong id="hull-value">100%</strong></div>
+            <progress id="hull-meter" max="100" value="100" aria-label="Boat hull integrity"></progress>
+          </div>
+          <div class="world-hud__meter">
+            <div><span>SHORE HEALTH</span><strong id="shore-value">100%</strong></div>
+            <progress id="shore-meter" max="100" value="100" aria-label="Shoreline health"></progress>
+          </div>
+          <p class="world-hud__wave"><span></span><span id="wave-countdown">First swell in 7s</span></p>
+        </div>
       </header>
       <aside class="mangrove-panel" aria-label="Mangrove planting kit">
+        <div class="level-objective">
+          <div><span>LEVEL 1 · COVE CARE</span><strong id="objective-count">0 / 5</strong></div>
+          <p>Plant five mangroves to protect the shore.</p>
+          <progress id="objective-meter" max="5" value="0" aria-label="Mangroves planted for Level 1"></progress>
+          <span class="level-objective__shield">Root shield <b id="damage-reduction">0%</b></span>
+        </div>
         <div class="mangrove-panel__heading">
           <span>MANGROVE KIT</span>
           <span id="seedling-total">8 seedlings</span>
@@ -126,6 +143,19 @@
       <h2 class="menu-dialog__title" id="dialog-title"></h2>
       <p class="menu-dialog__copy" id="dialog-copy"></p>
       <button class="button button--primary menu-dialog__action" type="button">Back to the shore</button>
+    </dialog>
+
+    <dialog class="menu-dialog level-dialog" id="level-dialog" aria-labelledby="level-dialog-title">
+      <button class="menu-dialog__close" id="level-dialog-close" type="button" aria-label="Close level results">×</button>
+      <p class="menu-dialog__eyebrow">LEVEL 1 · SALTWIND COVE</p>
+      <h2 class="menu-dialog__title" id="level-dialog-title"></h2>
+      <p class="menu-dialog__copy" id="level-dialog-copy"></p>
+      <div class="level-dialog__score"><span>FINAL SCORE</span><strong id="final-score">0000</strong></div>
+      <div class="level-dialog__actions">
+        <button class="button button--primary" id="replay-level" type="button">Replay Level 1</button>
+        <button class="button button--quiet" id="level-continue" type="button">Keep exploring</button>
+        <button class="button button--quiet" id="level-menu" type="button">Back to menu</button>
+      </div>
     </dialog>
 
   </body>

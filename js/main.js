@@ -14,6 +14,23 @@ const mangroveInventory = { seedlings: 8, selected: true };
 let plantingPreview = null;
 let plantingPreviewIsValid = false;
 const ROOT_COVERAGE_RATIO = 0.105;
+const LEVEL_PLANTING_GOAL = 5;
+const WAVE_DURATION = 10;
+const WAVE_IMPACT_PHASE = 0.68;
+const levelState = {
+  started: false,
+  active: false,
+  finished: null,
+  elapsed: 0,
+  score: 0,
+  hull: 100,
+  shoreHealth: 100,
+  rootCoverage: 0,
+  collisionCooldown: 0,
+  lastBoatWave: -1,
+  lastShoreWave: -1,
+  coverageMilestone: 0,
+};
 
 const stars = Array.from({ length: 48 }, (_, index) => {
   const seed = index * 127.1 + 311.7;
@@ -41,12 +58,15 @@ function resizeCanvas() {
     plantingPreview.x *= sceneWidth / previousWidth;
     plantingPreview.y *= sceneHeight / previousHeight;
   }
+  if (activeScene === "coast" && !isPlantingPointValid(plantingPreview)) {
+    initializePlantingPreview();
+  }
 
   canvas.width = Math.round(sceneWidth * pixelRatio);
   canvas.height = Math.round(sceneHeight * pixelRatio);
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   if (activeScene === "coast") {
-    updatePlantingPanel();
+    updatePlantingPanel(undefined, true);
   }
   drawScene(0);
 }
@@ -370,6 +390,82 @@ function drawWaterTexture(time) {
   context.restore();
 }
 
+function getWaveFrontY(x, progress, elapsed) {
+  const baseline = sceneHeight * (1.1 - progress * 1.2);
+  return baseline + Math.sin(x * 0.012 + elapsed * 1.4) * sceneHeight * 0.014;
+}
+
+function drawWaveFront(time) {
+  const waveClock = levelState.active || reducedMotion.matches ? levelState.elapsed : time;
+  const progress = reducedMotion.matches
+    ? 0.5
+    : (waveClock % WAVE_DURATION) / WAVE_DURATION;
+  const crestHeight = Math.max(12, sceneHeight * 0.024);
+  const firstY = getWaveFrontY(0, progress, waveClock);
+
+  if (firstY < -crestHeight || firstY > sceneHeight + crestHeight) {
+    return;
+  }
+
+  context.save();
+  context.beginPath();
+  for (let x = 0; x <= sceneWidth + 8; x += 8) {
+    const y = getWaveFrontY(x, progress, waveClock);
+    if (x === 0) {
+      context.moveTo(x, y);
+    } else {
+      context.lineTo(x, y);
+    }
+  }
+  for (let x = sceneWidth; x >= 0; x -= 8) {
+    context.lineTo(x, getWaveFrontY(x, progress, waveClock) + crestHeight);
+  }
+  context.closePath();
+  context.fillStyle = "rgba(181, 234, 215, 0.14)";
+  context.fill();
+
+  context.beginPath();
+  for (let x = 0; x <= sceneWidth + 8; x += 8) {
+    const y = getWaveFrontY(x, progress, waveClock);
+    if (x === 0) {
+      context.moveTo(x, y);
+    } else {
+      context.lineTo(x, y);
+    }
+  }
+  context.strokeStyle = "rgba(225, 249, 222, 0.82)";
+  context.lineWidth = Math.max(1.8, sceneHeight * 0.003);
+  context.stroke();
+
+  context.beginPath();
+  for (let x = 0; x <= sceneWidth + 8; x += 8) {
+    const y = getWaveFrontY(x, progress, waveClock) + crestHeight * 1.55;
+    if (x === 0) {
+      context.moveTo(x, y);
+    } else {
+      context.lineTo(x, y);
+    }
+  }
+  context.strokeStyle = "rgba(216, 245, 220, 0.3)";
+  context.lineWidth = 1;
+  context.stroke();
+
+  context.fillStyle = "rgba(238, 250, 224, 0.72)";
+  for (let x = 12; x < sceneWidth; x += 34) {
+    const seed = Math.floor(x / 34) + Math.floor(waveClock * 1.6);
+    if (seededValue(seed) < 0.4) {
+      continue;
+    }
+
+    const y = getWaveFrontY(x, progress, waveClock) + Math.sin(seed * 1.7) * crestHeight * 0.35;
+    context.beginPath();
+    context.arc(x, y, 1 + seededValue(seed + 3) * 1.4, 0, Math.PI * 2);
+    context.fill();
+  }
+
+  context.restore();
+}
+
 function drawPlayerBoat() {
   const size = Math.min(sceneWidth, sceneHeight) * 0.022;
 
@@ -416,11 +512,10 @@ function drawPlayerBoat() {
 
 function getCoastalIslands() {
   const unit = Math.min(sceneWidth, sceneHeight);
-  const leftIslandY = sceneHeight < 620 ? 0.76 : 0.54;
 
   return [
     { x: sceneWidth * 0.76, y: sceneHeight * 0.3, radiusX: unit * 0.245, radiusY: unit * 0.12, seed: 11, mangroves: true },
-    { x: sceneWidth * 0.18, y: sceneHeight * leftIslandY, radiusX: unit * 0.16, radiusY: unit * 0.09, seed: 27, mangroves: false },
+    { x: sceneWidth * 0.18, y: sceneHeight * 0.5, radiusX: unit * 0.16, radiusY: unit * 0.09, seed: 27, mangroves: false },
     { x: sceneWidth * 0.49, y: sceneHeight * 0.2, radiusX: unit * 0.085, radiusY: unit * 0.043, seed: 43, mangroves: false },
     { x: sceneWidth * 0.91, y: sceneHeight * 0.7, radiusX: unit * 0.09, radiusY: unit * 0.052, seed: 59, mangroves: false },
   ];
@@ -538,6 +633,7 @@ function drawCoastalScene(time) {
   context.fillRect(0, 0, sceneWidth, sceneHeight);
 
   drawWaterTexture(time);
+  drawWaveFront(time);
 
   for (const island of getCoastalIslands()) {
     drawCoastalIsland(
@@ -556,6 +652,10 @@ function drawCoastalScene(time) {
 }
 
 function moveSailingBoat(elapsed) {
+  if (levelState.finished === "failed") {
+    return;
+  }
+
   const horizontal = Number(pressedKeys.has("arrowright") || pressedKeys.has("d"))
     - Number(pressedKeys.has("arrowleft") || pressedKeys.has("a"));
   const vertical = Number(pressedKeys.has("arrowdown") || pressedKeys.has("s"))
@@ -566,13 +666,114 @@ function moveSailingBoat(elapsed) {
   }
 
   const magnitude = Math.hypot(horizontal, vertical);
-  const distance = (0.24 * elapsed) / Math.min(sceneWidth, sceneHeight);
-  const deltaX = (horizontal / magnitude) * distance;
-  const deltaY = (vertical / magnitude) * distance;
-
-  sailingBoat.x = Math.max(0.04, Math.min(0.96, sailingBoat.x + deltaX));
-  sailingBoat.y = Math.max(0.12, Math.min(0.88, sailingBoat.y + deltaY));
+  const distance = Math.min(sceneWidth, sceneHeight) * 0.42 * elapsed;
+  const deltaX = (horizontal / magnitude) * distance / sceneWidth;
+  const deltaY = (vertical / magnitude) * distance / sceneHeight;
+  const nextX = Math.max(0.04, Math.min(0.96, sailingBoat.x + deltaX));
+  const nextY = Math.max(0.12, Math.min(0.88, sailingBoat.y + deltaY));
   sailingBoat.heading = Math.atan2(deltaY, deltaX) + Math.PI / 2;
+
+  if (findBoatCollision(nextX * sceneWidth, nextY * sceneHeight)) {
+    if (levelState.active && levelState.collisionCooldown <= 0) {
+      applyHullDamage(10, nextX * sceneWidth, nextY * sceneHeight, "Shore collision");
+      sailingBoat.x = Math.max(0.04, sailingBoat.x - deltaX * 0.35);
+      sailingBoat.y = Math.max(0.12, sailingBoat.y - deltaY * 0.35);
+    }
+    return;
+  }
+
+  sailingBoat.x = nextX;
+  sailingBoat.y = nextY;
+}
+
+function findBoatCollision(x, y) {
+  return getCoastalIslands().find((island) => {
+    const distance = Math.hypot((x - island.x) / island.radiusX, (y - island.y) / island.radiusY);
+    return distance < 0.98;
+  }) || null;
+}
+
+function getRootProtectionAt(x, y) {
+  const reach = Math.min(sceneWidth, sceneHeight) * ROOT_COVERAGE_RATIO;
+  const nearbyRoots = plantedMangroves.filter((mangrove) => Math.hypot(x - mangrove.x, y - mangrove.y) <= reach).length;
+  return Math.min(0.75, nearbyRoots * 0.25);
+}
+
+function applyHullDamage(baseDamage, x, y, cause) {
+  if (!levelState.active) {
+    return;
+  }
+
+  const protection = getRootProtectionAt(x, y);
+  const damage = Math.max(1, Math.round(baseDamage * (1 - protection)));
+  levelState.hull = Math.max(0, levelState.hull - damage);
+  if (cause === "Shore collision") {
+    levelState.collisionCooldown = 1.15;
+    levelState.score = Math.max(0, levelState.score - 25);
+  }
+
+  updateLevelHud();
+  const scorePenalty = cause === "Shore collision" ? " Score -25." : "";
+  updatePlantingPanel(
+    `${cause}: hull -${damage}.${scorePenalty} Nearby roots absorbed ${Math.round(protection * 100)}% of the impact.`,
+  );
+  if (levelState.hull <= 0) {
+    finishLevel("failed");
+  }
+}
+
+function applyCoastalWave() {
+  const rootCoverage = levelState.rootCoverage;
+  const reduction = Math.min(0.75, rootCoverage / 100);
+  const damage = Math.max(2, Math.round(12 * (1 - reduction)));
+  const prevented = 12 - damage;
+
+  levelState.shoreHealth = Math.max(0, levelState.shoreHealth - damage);
+  levelState.score += 20 + prevented * 5;
+  updateLevelHud();
+  updatePlantingPanel(
+    `Swell struck the cove. Roots reduced shore damage by ${Math.round(reduction * 100)}%.`,
+  );
+  if (levelState.shoreHealth <= 0) {
+    finishLevel("failed");
+  }
+}
+
+function updateLevel(delta) {
+  if (!levelState.active || levelState.finished) {
+    return;
+  }
+
+  levelState.elapsed += delta;
+  levelState.collisionCooldown = Math.max(0, levelState.collisionCooldown - delta);
+
+  const wave = Math.floor(levelState.elapsed / WAVE_DURATION);
+  const wavePhase = (levelState.elapsed % WAVE_DURATION) / WAVE_DURATION;
+  const boatX = sailingBoat.x * sceneWidth;
+  const boatY = sailingBoat.y * sceneHeight;
+  const waveY = getWaveFrontY(boatX, wavePhase, levelState.elapsed);
+
+  if (
+    wave > levelState.lastBoatWave
+    && wavePhase > 0.04
+    && Math.abs(boatY - waveY) < Math.max(14, Math.min(sceneWidth, sceneHeight) * 0.035)
+  ) {
+    levelState.lastBoatWave = wave;
+    applyHullDamage(8, boatX, boatY, "Swell collision");
+    if (!levelState.active) {
+      return;
+    }
+  }
+
+  if (wavePhase >= WAVE_IMPACT_PHASE && wave > levelState.lastShoreWave) {
+    levelState.lastShoreWave = wave;
+    applyCoastalWave();
+    if (!levelState.active) {
+      return;
+    }
+  }
+
+  updateLevelHud();
 }
 
 function drawScene(time) {
@@ -640,16 +841,21 @@ function animate(timestamp) {
     ? Math.min((timestamp - previousFrame) / 1000, 0.05)
     : 0;
   previousFrame = timestamp;
+  updateLevel(elapsed);
   moveSailingBoat(elapsed);
   drawScene(reducedMotion.matches ? 0 : timestamp / 1000);
-  animationFrame = window.requestAnimationFrame(animate);
+  if (!reducedMotion.matches || (activeScene === "coast" && levelState.active)) {
+    animationFrame = window.requestAnimationFrame(animate);
+  } else {
+    animationFrame = 0;
+  }
 }
 
 function updateMotionPreference() {
   window.cancelAnimationFrame(animationFrame);
   animationFrame = 0;
   previousFrame = 0;
-  if (reducedMotion.matches) {
+  if (reducedMotion.matches && (activeScene !== "coast" || !levelState.active)) {
     drawScene(0);
   } else {
     animationFrame = window.requestAnimationFrame(animate);
@@ -669,6 +875,19 @@ const coverageValue = document.querySelector("#coverage-value");
 const coverageMeter = document.querySelector("#coverage-meter");
 const plantingButton = document.querySelector("#plant-mangrove");
 const plantingStatus = document.querySelector("#planting-status");
+const objectiveCount = document.querySelector("#objective-count");
+const objectiveMeter = document.querySelector("#objective-meter");
+const damageReductionValue = document.querySelector("#damage-reduction");
+const scoreValue = document.querySelector("#score-value");
+const hullValue = document.querySelector("#hull-value");
+const hullMeter = document.querySelector("#hull-meter");
+const shoreValue = document.querySelector("#shore-value");
+const shoreMeter = document.querySelector("#shore-meter");
+const waveCountdown = document.querySelector("#wave-countdown");
+const levelDialog = document.querySelector("#level-dialog");
+const levelDialogTitle = document.querySelector("#level-dialog-title");
+const levelDialogCopy = document.querySelector("#level-dialog-copy");
+const finalScore = document.querySelector("#final-score");
 const movementKeys = new Set(["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d"]);
 let lastPlantingStatus = "";
 
@@ -677,7 +896,53 @@ const menuMessages = {
   settings: ["A moment of calm.", "Ocean settings and sound controls will be available here soon."],
 };
 
+function updateText(element, value) {
+  if (element.textContent !== value) {
+    element.textContent = value;
+  }
+}
+
+function updateProgress(element, value) {
+  if (element.value !== value) {
+    element.value = value;
+  }
+}
+
+function updateLevelHud() {
+  const planted = plantedMangroves.length;
+  const coverage = levelState.rootCoverage;
+  const reduction = Math.min(75, coverage);
+  const currentCycleImpact = Math.floor(levelState.elapsed / WAVE_DURATION) * WAVE_DURATION
+    + WAVE_IMPACT_PHASE * WAVE_DURATION;
+  const nextImpact = currentCycleImpact > levelState.elapsed
+    ? currentCycleImpact
+    : currentCycleImpact + WAVE_DURATION;
+  const secondsUntilWave = Math.max(0, Math.ceil(nextImpact - levelState.elapsed));
+  const waveLabel = levelState.finished
+    ? levelState.finished === "complete" ? "Cove restored" : "Level ended"
+    : `${levelState.lastShoreWave < 0 ? "First" : "Next"} swell in ${secondsUntilWave}s`;
+
+  updateText(scoreValue, String(levelState.score).padStart(4, "0"));
+  updateText(hullValue, `${Math.ceil(levelState.hull)}%`);
+  updateProgress(hullMeter, levelState.hull);
+  updateText(shoreValue, `${Math.ceil(levelState.shoreHealth)}%`);
+  updateProgress(shoreMeter, levelState.shoreHealth);
+  updateText(objectiveCount, `${Math.min(planted, LEVEL_PLANTING_GOAL)} / ${LEVEL_PLANTING_GOAL}`);
+  updateProgress(objectiveMeter, Math.min(planted, LEVEL_PLANTING_GOAL));
+  updateText(damageReductionValue, `${reduction}%`);
+  updateText(waveCountdown, waveLabel);
+}
+
 function getPlantingStatus() {
+  if (levelState.finished === "complete") {
+    return "Level 1 is complete. Replay it to plant again.";
+  }
+  if (levelState.finished === "failed") {
+    return "The cove needs another try. Replay Level 1 to begin again.";
+  }
+  if (!levelState.active) {
+    return "Set sail to begin planting.";
+  }
   if (!mangroveInventory.selected) {
     return "Select the red mangrove seedling to start planting.";
   }
@@ -699,9 +964,15 @@ function getPlantingStatus() {
   return "Good spot. Plant on the sandy shoreline.";
 }
 
-function updatePlantingPanel(message) {
+function updatePlantingPanel(message, refreshCoverage) {
+  if (refreshCoverage) {
+    levelState.rootCoverage = getRootCoveragePercentage();
+  }
+
   plantingPreviewIsValid = mangroveInventory.selected
     && mangroveInventory.seedlings > 0
+    && levelState.active
+    && !levelState.finished
     && isPlantingPointValid(plantingPreview);
 
   seedlingCount.textContent = String(mangroveInventory.seedlings);
@@ -709,7 +980,7 @@ function updatePlantingPanel(message) {
   mangroveSelectionButton.setAttribute("aria-pressed", String(mangroveInventory.selected));
   mangroveSelectionButton.classList.toggle("is-selected", mangroveInventory.selected);
 
-  const coverage = getRootCoveragePercentage();
+  const coverage = levelState.rootCoverage;
   coverageValue.textContent = `${coverage}%`;
   coverageMeter.value = coverage;
   plantingButton.disabled = !plantingPreviewIsValid;
@@ -719,6 +990,7 @@ function updatePlantingPanel(message) {
     plantingStatus.textContent = nextStatus;
     lastPlantingStatus = nextStatus;
   }
+  updateLevelHud();
 }
 
 function setPlantingPreview(point) {
@@ -757,32 +1029,115 @@ function plantMangrove() {
     return;
   }
 
+  const previousCoverage = levelState.rootCoverage;
   plantedMangroves.push({
     x: plantingPreview.x,
     y: plantingPreview.y,
     seed: plantedMangroves.length + 101,
   });
   mangroveInventory.seedlings -= 1;
-  const coverage = getRootCoveragePercentage();
-  updatePlantingPanel(`Mangrove planted. Root network now covers ${coverage}% of the shoreline.`);
+  levelState.rootCoverage = getRootCoveragePercentage();
+  const newCoverageMilestone = Math.floor(levelState.rootCoverage / 10);
+  const bonus = Math.max(0, newCoverageMilestone - levelState.coverageMilestone) * 25;
+  levelState.coverageMilestone = Math.max(levelState.coverageMilestone, newCoverageMilestone);
+  levelState.score += 100 + bonus;
+
+  updatePlantingPanel(
+    `Mangrove planted (+${100 + bonus} points). Root coverage is ${levelState.rootCoverage}%.`,
+  );
+  updateLevelHud();
   if (reducedMotion.matches) {
     drawScene(0);
   }
+
+  if (plantedMangroves.length >= LEVEL_PLANTING_GOAL) {
+    finishLevel("complete");
+  } else if (levelState.rootCoverage > previousCoverage) {
+    levelState.score += levelState.rootCoverage - previousCoverage;
+    updateLevelHud();
+  }
+}
+
+function finishLevel(result) {
+  if (levelState.finished) {
+    return;
+  }
+
+  levelState.finished = result;
+  levelState.active = false;
+  if (result === "complete") {
+    levelState.score += 500;
+    levelDialogTitle.textContent = "The cove is thriving.";
+    levelDialogCopy.textContent = `You planted ${LEVEL_PLANTING_GOAL} mangroves and protected Saltwind Cove.`;
+  } else {
+    levelDialogTitle.textContent = "The tide won this round.";
+    levelDialogCopy.textContent = "The boat or shoreline ran out of strength. Replant and steer clear of the incoming swells.";
+  }
+
+  finalScore.textContent = String(levelState.score).padStart(4, "0");
+  document.querySelector("#level-continue").hidden = result !== "complete";
+  updateLevelHud();
+  updatePlantingPanel(
+    result === "complete"
+      ? "Level 1 complete. The cove is protected."
+      : "Level failed. Replay to restore the cove.",
+  );
+  levelDialog.showModal();
+}
+
+function resetLevel() {
+  resetLevelState();
+  if (levelDialog.open) {
+    levelDialog.close();
+  }
+  updateLevelHud();
+  updatePlantingPanel("Plant five mangroves to protect the cove.");
+  updateMotionPreference();
+  canvas.focus();
+}
+
+function resetLevelState() {
+  plantedMangroves.length = 0;
+  mangroveInventory.seedlings = 8;
+  mangroveInventory.selected = true;
+  Object.assign(levelState, {
+    started: true,
+    active: true,
+    finished: null,
+    elapsed: 0,
+    score: 0,
+    hull: 100,
+    shoreHealth: 100,
+    rootCoverage: 0,
+    collisionCooldown: 0,
+    lastBoatWave: -1,
+    lastShoreWave: -1,
+    coverageMilestone: 0,
+  });
+  sailingBoat.x = sceneHeight < 620 ? 0.52 : 0.5;
+  sailingBoat.y = sceneHeight < 620 ? 0.82 : 0.42;
+  sailingBoat.heading = 0;
+  pressedKeys.clear();
+  initializePlantingPreview();
+  lastPlantingStatus = "";
 }
 
 function startVoyage() {
+  if (!levelState.started || levelState.finished) {
+    resetLevelState();
+  } else {
+    levelState.active = true;
+  }
+
   activeScene = "coast";
   pressedKeys.clear();
   initializePlantingPreview();
-  if (sceneHeight < 620) {
-    sailingBoat.x = 0.52;
-    sailingBoat.y = 0.78;
-  }
   menu.hidden = true;
   worldScreen.hidden = false;
   canvas.removeAttribute("aria-hidden");
   canvas.tabIndex = 0;
   document.body.classList.add("is-voyaging");
+  updateLevelHud();
   updatePlantingPanel();
   updateMotionPreference();
   canvas.focus();
@@ -790,6 +1145,7 @@ function startVoyage() {
 
 function returnToMenu() {
   activeScene = "menu";
+  levelState.active = false;
   pressedKeys.clear();
   worldScreen.hidden = true;
   menu.hidden = false;
@@ -911,6 +1267,20 @@ menuDialog.addEventListener("click", (event) => {
   }
 });
 menuDialog.addEventListener("cancel", () => menuDialog.close());
+
+document.querySelector("#level-dialog-close").addEventListener("click", () => {
+  levelDialog.close();
+  canvas.focus();
+});
+document.querySelector("#level-continue").addEventListener("click", () => {
+  levelDialog.close();
+  canvas.focus();
+});
+document.querySelector("#replay-level").addEventListener("click", resetLevel);
+document.querySelector("#level-menu").addEventListener("click", () => {
+  levelDialog.close();
+  returnToMenu();
+});
 
 window.addEventListener("resize", resizeCanvas);
 reducedMotion.addEventListener("change", updateMotionPreference);

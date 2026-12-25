@@ -336,7 +336,7 @@ body.is-voyaging .scene-shade {
 .mangrove-panel {
   position: absolute;
   bottom: clamp(4.5rem, 11vh, 6rem);
-  left: clamp(1rem, 4vw, 3.5rem);
+  right: clamp(1rem, 4vw, 3.5rem);
   width: min(18rem, calc(100vw - 2rem));
   padding: 1rem;
   border: 1px solid rgb(226 242 219 / 27%);
@@ -545,19 +545,87 @@ body.is-voyaging .scene-shade {
   font-weight: 400;
 }
 
-.world-hud__weather {
+.world-hud__stats {
+  width: 13rem;
+  justify-self: end;
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid rgb(226 242 219 / 20%);
+  border-radius: 0.4rem;
+  background: rgb(7 37 48 / 56%);
+  backdrop-filter: blur(10px);
+}
+
+.world-hud__score,
+.world-hud__meter > div {
   display: flex;
   align-items: center;
-  justify-self: end;
-  gap: 0.55rem;
-  padding-top: 0.85rem;
-  color: rgb(247 245 239 / 84%);
-  font-size: 0.6rem;
+  justify-content: space-between;
+}
+
+.world-hud__score span,
+.world-hud__meter > div span {
+  color: rgb(247 245 239 / 72%);
+  font-size: 0.55rem;
   font-weight: 700;
   letter-spacing: 0.12em;
 }
 
-.world-hud__weather span,
+.world-hud__score strong {
+  color: #f1d7a3;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.world-hud__meter > div strong {
+  color: #d3e6ba;
+  font-size: 0.62rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.world-hud__meter progress,
+.level-objective progress {
+  width: 100%;
+  height: 0.22rem;
+  display: block;
+  margin-top: 0.22rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 1rem;
+  background: rgb(255 255 255 / 15%);
+  accent-color: #9dc58c;
+}
+
+.world-hud__meter progress::-webkit-progress-bar,
+.level-objective progress::-webkit-progress-bar {
+  border-radius: 1rem;
+  background: rgb(255 255 255 / 15%);
+}
+
+.world-hud__meter progress::-webkit-progress-value,
+.level-objective progress::-webkit-progress-value {
+  border-radius: 1rem;
+  background: #9dc58c;
+}
+
+.world-hud__meter progress::-moz-progress-bar,
+.level-objective progress::-moz-progress-bar {
+  border-radius: 1rem;
+  background: #9dc58c;
+}
+
+.world-hud__wave {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: #f1d7a3;
+  font-size: 0.57rem;
+  font-weight: 600;
+}
+
+.world-hud__wave span:first-child,
 .world-hud__bottom > p span {
   width: 0.42rem;
   height: 0.42rem;
@@ -566,9 +634,84 @@ body.is-voyaging .scene-shade {
   box-shadow: 0 0 1rem rgb(232 201 143 / 80%);
 }
 
-.world-hud__weather b {
-  margin-left: 0.4rem;
-  font-size: 0.8rem;
+.level-objective {
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid rgb(247 245 239 / 14%);
+}
+
+.level-objective > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #f1d7a3;
+  font-size: 0.55rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.level-objective > div strong {
+  color: #f7f5ef;
+  font-variant-numeric: tabular-nums;
+}
+
+.level-objective p {
+  margin: 0.4rem 0;
+  color: rgb(247 245 239 / 76%);
+  font-size: 0.65rem;
+  line-height: 1.4;
+}
+
+.level-objective__shield {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.35rem;
+  color: rgb(247 245 239 / 63%);
+  font-size: 0.55rem;
+}
+
+.level-objective__shield b {
+  color: #c9dfa9;
+  font-variant-numeric: tabular-nums;
+}
+
+.level-dialog__score {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 1.4rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid rgb(242 226 198 / 18%);
+  border-radius: 0.3rem;
+  background: rgb(255 255 255 / 4%);
+}
+
+.level-dialog__score span {
+  color: #f1d7a3;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+}
+
+.level-dialog__score strong {
+  font-size: 1.1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.level-dialog__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+
+.level-dialog__actions .button {
+  min-height: 2.8rem;
+  padding: 0.6rem 0.8rem;
+  font-size: 0.72rem;
+}
+
+.level-dialog__actions .button--primary {
+  grid-column: 1 / -1;
 }
 
 .world-hud__bottom {
@@ -690,12 +833,27 @@ body.is-voyaging .scene-shade {
     grid-row: 2;
   }
 
-  .world-hud__weather {
+  .world-hud__stats {
     grid-column: 2;
     grid-row: 2;
     align-self: center;
-    padding: 0;
-    font-size: 0.52rem;
+    width: 100%;
+    gap: 0.3rem;
+    padding: 0.5rem;
+  }
+
+  .world-hud__score span,
+  .world-hud__meter > div span,
+  .world-hud__wave {
+    font-size: 0.48rem;
+  }
+
+  .world-hud__meter progress {
+    height: 0.18rem;
+  }
+
+  .level-objective p {
+    font-size: 0.6rem;
   }
 
   .world-hud__bottom {
@@ -720,7 +878,7 @@ body.is-voyaging .scene-shade {
 
   .mangrove-panel {
     bottom: 6rem;
-    left: 1rem;
+    right: 1rem;
   }
 }
 
@@ -778,17 +936,46 @@ body.is-voyaging .scene-shade {
   }
 
   .mangrove-panel {
-    top: 7.5rem;
+    top: 9.5rem;
     bottom: auto;
-    padding: 0.75rem;
+    right: 1rem;
+    padding: 0.55rem;
+  }
+
+  .world-hud__stats {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    width: auto;
+    padding: 0.4rem 0.5rem;
+  }
+
+  .world-hud__score,
+  .world-hud__meter > div {
+    gap: 0.25rem;
+  }
+
+  .world-hud__meter progress,
+  .world-hud__wave {
+    display: none;
   }
 
   .mangrove-panel__heading {
     margin-bottom: 0.45rem;
   }
 
+  .level-objective {
+    margin-bottom: 0.3rem;
+    padding-bottom: 0.35rem;
+  }
+
+  .level-objective p,
+  .level-objective progress {
+    display: none;
+  }
+
   .mangrove-item {
-    min-height: 3.25rem;
+    min-height: 2.8rem;
     padding: 0.4rem;
   }
 
@@ -803,17 +990,18 @@ body.is-voyaging .scene-shade {
   }
 
   .root-coverage {
-    margin: 0.55rem 0;
+    margin: 0.35rem 0;
   }
 
   .mangrove-plant {
-    min-height: 2.2rem;
+    min-height: 2rem;
     padding: 0.45rem;
   }
 
   .mangrove-panel__status {
-    margin-top: 0.45rem;
-    font-size: 0.58rem;
+    min-height: 0;
+    margin-top: 0.35rem;
+    font-size: 0.56rem;
   }
 }
 
