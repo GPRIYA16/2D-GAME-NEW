@@ -9,6 +9,11 @@ let activeScene = "menu";
 let previousFrame = 0;
 const pressedKeys = new Set();
 const sailingBoat = { x: 0.48, y: 0.66, heading: 0 };
+const plantedMangroves = [];
+const mangroveInventory = { seedlings: 8, selected: true };
+let plantingPreview = null;
+let plantingPreviewIsValid = false;
+const ROOT_COVERAGE_RATIO = 0.105;
 
 const stars = Array.from({ length: 48 }, (_, index) => {
   const seed = index * 127.1 + 311.7;
@@ -27,12 +32,22 @@ const stars = Array.from({ length: 48 }, (_, index) => {
 
 function resizeCanvas() {
   const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+  const previousWidth = sceneWidth;
+  const previousHeight = sceneHeight;
 
   sceneWidth = window.innerWidth;
   sceneHeight = window.innerHeight;
+  if (plantingPreview && previousWidth && previousHeight) {
+    plantingPreview.x *= sceneWidth / previousWidth;
+    plantingPreview.y *= sceneHeight / previousHeight;
+  }
+
   canvas.width = Math.round(sceneWidth * pixelRatio);
   canvas.height = Math.round(sceneHeight * pixelRatio);
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  if (activeScene === "coast") {
+    updatePlantingPanel();
+  }
   drawScene(0);
 }
 
@@ -399,6 +414,108 @@ function drawPlayerBoat() {
   context.restore();
 }
 
+function getCoastalIslands() {
+  const unit = Math.min(sceneWidth, sceneHeight);
+  const leftIslandY = sceneHeight < 620 ? 0.76 : 0.54;
+
+  return [
+    { x: sceneWidth * 0.76, y: sceneHeight * 0.3, radiusX: unit * 0.245, radiusY: unit * 0.12, seed: 11, mangroves: true },
+    { x: sceneWidth * 0.18, y: sceneHeight * leftIslandY, radiusX: unit * 0.16, radiusY: unit * 0.09, seed: 27, mangroves: false },
+    { x: sceneWidth * 0.49, y: sceneHeight * 0.2, radiusX: unit * 0.085, radiusY: unit * 0.043, seed: 43, mangroves: false },
+    { x: sceneWidth * 0.91, y: sceneHeight * 0.7, radiusX: unit * 0.09, radiusY: unit * 0.052, seed: 59, mangroves: false },
+  ];
+}
+
+function findShorelineIsland(point) {
+  if (!point || point.x < 8 || point.x > sceneWidth - 8 || point.y < 8 || point.y > sceneHeight - 8) {
+    return null;
+  }
+
+  return getCoastalIslands().find((island) => {
+    const normalizedX = (point.x - island.x) / island.radiusX;
+    const normalizedY = (point.y - island.y) / island.radiusY;
+    const shorelineDistance = Math.hypot(normalizedX, normalizedY);
+    return shorelineDistance >= 0.86 && shorelineDistance <= 0.97;
+  }) || null;
+}
+
+function isPlantingPointValid(point) {
+  if (!findShorelineIsland(point)) {
+    return false;
+  }
+
+  const spacing = Math.min(sceneWidth, sceneHeight) * 0.04;
+  return plantedMangroves.every((mangrove) => Math.hypot(point.x - mangrove.x, point.y - mangrove.y) >= spacing);
+}
+
+function getRootCoveragePercentage() {
+  let shorelinePoints = 0;
+  let coveredPoints = 0;
+  const reach = Math.min(sceneWidth, sceneHeight) * ROOT_COVERAGE_RATIO;
+
+  for (const island of getCoastalIslands()) {
+    for (let point = 0; point < 64; point += 1) {
+      const angle = (point / 64) * Math.PI * 2;
+      const shoreX = island.x + Math.cos(angle) * island.radiusX * 0.91;
+      const shoreY = island.y + Math.sin(angle) * island.radiusY * 0.91;
+      if (shoreX < 0 || shoreX > sceneWidth || shoreY < 0 || shoreY > sceneHeight) {
+        continue;
+      }
+
+      shorelinePoints += 1;
+      if (plantedMangroves.some((mangrove) => Math.hypot(shoreX - mangrove.x, shoreY - mangrove.y) <= reach)) {
+        coveredPoints += 1;
+      }
+    }
+  }
+
+  return shorelinePoints ? Math.round((coveredPoints / shorelinePoints) * 100) : 0;
+}
+
+function drawRootCoverage() {
+  const reach = Math.min(sceneWidth, sceneHeight) * ROOT_COVERAGE_RATIO;
+
+  for (const mangrove of plantedMangroves) {
+    context.beginPath();
+    context.arc(mangrove.x, mangrove.y, reach, 0, Math.PI * 2);
+    context.fillStyle = "rgba(151, 207, 142, 0.11)";
+    context.fill();
+    context.strokeStyle = "rgba(197, 230, 169, 0.34)";
+    context.lineWidth = 1.5;
+    context.stroke();
+    drawMangrove(mangrove.x, mangrove.y, Math.min(sceneWidth, sceneHeight) * 0.038, mangrove.seed);
+  }
+}
+
+function drawPlantingPreview() {
+  if (!plantingPreview || !mangroveInventory.selected || mangroveInventory.seedlings < 1) {
+    return;
+  }
+
+  const reach = Math.min(sceneWidth, sceneHeight) * ROOT_COVERAGE_RATIO;
+  const color = plantingPreviewIsValid ? "198, 232, 171" : "242, 165, 133";
+
+  context.save();
+  context.beginPath();
+  context.arc(plantingPreview.x, plantingPreview.y, reach, 0, Math.PI * 2);
+  context.fillStyle = plantingPreviewIsValid ? "rgba(151, 207, 142, 0.1)" : "rgba(242, 165, 133, 0.06)";
+  context.fill();
+  context.setLineDash([6, 5]);
+  context.strokeStyle = `rgba(${color}, 0.75)`;
+  context.lineWidth = 1.5;
+  context.stroke();
+  context.setLineDash([]);
+
+  context.globalAlpha = plantingPreviewIsValid ? 0.72 : 0.3;
+  drawMangrove(
+    plantingPreview.x,
+    plantingPreview.y,
+    Math.min(sceneWidth, sceneHeight) * 0.038,
+    83,
+  );
+  context.restore();
+}
+
 function drawCoastalScene(time) {
   const water = context.createLinearGradient(0, 0, sceneWidth, sceneHeight);
   water.addColorStop(0, "#287d88");
@@ -422,11 +539,19 @@ function drawCoastalScene(time) {
 
   drawWaterTexture(time);
 
-  const unit = Math.min(sceneWidth, sceneHeight);
-  drawCoastalIsland(sceneWidth * 0.76, sceneHeight * 0.3, unit * 0.245, unit * 0.12, 11, true);
-  drawCoastalIsland(sceneWidth * 0.18, sceneHeight * 0.54, unit * 0.16, unit * 0.09, 27, false);
-  drawCoastalIsland(sceneWidth * 0.49, sceneHeight * 0.2, unit * 0.085, unit * 0.043, 43, false);
-  drawCoastalIsland(sceneWidth * 0.91, sceneHeight * 0.7, unit * 0.09, unit * 0.052, 59, false);
+  for (const island of getCoastalIslands()) {
+    drawCoastalIsland(
+      island.x,
+      island.y,
+      island.radiusX,
+      island.radiusY,
+      island.seed,
+      island.mangroves,
+    );
+  }
+
+  drawRootCoverage();
+  drawPlantingPreview();
   drawPlayerBoat();
 }
 
@@ -537,21 +662,130 @@ const dialogCopy = document.querySelector("#dialog-copy");
 const menu = document.querySelector(".menu");
 const worldScreen = document.querySelector("#world-screen");
 const setSailButton = document.querySelector('[data-menu-action="play"]');
+const mangroveSelectionButton = document.querySelector("#select-mangrove");
+const seedlingCount = document.querySelector("#seedling-count");
+const seedlingTotal = document.querySelector("#seedling-total");
+const coverageValue = document.querySelector("#coverage-value");
+const coverageMeter = document.querySelector("#coverage-meter");
+const plantingButton = document.querySelector("#plant-mangrove");
+const plantingStatus = document.querySelector("#planting-status");
 const movementKeys = new Set(["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d"]);
+let lastPlantingStatus = "";
 
 const menuMessages = {
   explore: ["A world of blue.", "Quiet coves, faraway islands, and little surprises are waiting beyond the horizon."],
   settings: ["A moment of calm.", "Ocean settings and sound controls will be available here soon."],
 };
 
+function getPlantingStatus() {
+  if (!mangroveInventory.selected) {
+    return "Select the red mangrove seedling to start planting.";
+  }
+  if (mangroveInventory.seedlings < 1) {
+    return "Your mangrove kit is empty.";
+  }
+  if (!plantingPreview) {
+    return "Move the preview to a sandy shoreline.";
+  }
+  if (!findShorelineIsland(plantingPreview)) {
+    return "Move the preview onto the sandy edge of an island.";
+  }
+
+  const spacing = Math.min(sceneWidth, sceneHeight) * 0.04;
+  if (plantedMangroves.some((mangrove) => Math.hypot(plantingPreview.x - mangrove.x, plantingPreview.y - mangrove.y) < spacing)) {
+    return "Give each young mangrove a little room to grow.";
+  }
+
+  return "Good spot. Plant on the sandy shoreline.";
+}
+
+function updatePlantingPanel(message) {
+  plantingPreviewIsValid = mangroveInventory.selected
+    && mangroveInventory.seedlings > 0
+    && isPlantingPointValid(plantingPreview);
+
+  seedlingCount.textContent = String(mangroveInventory.seedlings);
+  seedlingTotal.textContent = `${mangroveInventory.seedlings} ${mangroveInventory.seedlings === 1 ? "seedling" : "seedlings"}`;
+  mangroveSelectionButton.setAttribute("aria-pressed", String(mangroveInventory.selected));
+  mangroveSelectionButton.classList.toggle("is-selected", mangroveInventory.selected);
+
+  const coverage = getRootCoveragePercentage();
+  coverageValue.textContent = `${coverage}%`;
+  coverageMeter.value = coverage;
+  plantingButton.disabled = !plantingPreviewIsValid;
+
+  const nextStatus = message || getPlantingStatus();
+  if (nextStatus !== lastPlantingStatus) {
+    plantingStatus.textContent = nextStatus;
+    lastPlantingStatus = nextStatus;
+  }
+}
+
+function setPlantingPreview(point) {
+  plantingPreview = {
+    x: Math.max(0, Math.min(sceneWidth, point.x)),
+    y: Math.max(0, Math.min(sceneHeight, point.y)),
+  };
+  updatePlantingPanel();
+  if (reducedMotion.matches) {
+    drawScene(0);
+  }
+}
+
+function initializePlantingPreview() {
+  plantingPreview = null;
+
+  for (const island of getCoastalIslands()) {
+    for (let point = 0; point < 32; point += 1) {
+      const angle = (point / 32) * Math.PI * 2;
+      const candidate = {
+        x: island.x + Math.cos(angle) * island.radiusX * 0.91,
+        y: island.y + Math.sin(angle) * island.radiusY * 0.91,
+      };
+
+      if (isPlantingPointValid(candidate)) {
+        plantingPreview = candidate;
+        return;
+      }
+    }
+  }
+}
+
+function plantMangrove() {
+  if (!plantingPreviewIsValid || !plantingPreview) {
+    updatePlantingPanel();
+    return;
+  }
+
+  plantedMangroves.push({
+    x: plantingPreview.x,
+    y: plantingPreview.y,
+    seed: plantedMangroves.length + 101,
+  });
+  mangroveInventory.seedlings -= 1;
+  const coverage = getRootCoveragePercentage();
+  updatePlantingPanel(`Mangrove planted. Root network now covers ${coverage}% of the shoreline.`);
+  if (reducedMotion.matches) {
+    drawScene(0);
+  }
+}
+
 function startVoyage() {
   activeScene = "coast";
   pressedKeys.clear();
+  initializePlantingPreview();
+  if (sceneHeight < 620) {
+    sailingBoat.x = 0.52;
+    sailingBoat.y = 0.78;
+  }
   menu.hidden = true;
   worldScreen.hidden = false;
+  canvas.removeAttribute("aria-hidden");
+  canvas.tabIndex = 0;
   document.body.classList.add("is-voyaging");
+  updatePlantingPanel();
   updateMotionPreference();
-  document.querySelector(".world-hud__back").focus();
+  canvas.focus();
 }
 
 function returnToMenu() {
@@ -559,6 +793,8 @@ function returnToMenu() {
   pressedKeys.clear();
   worldScreen.hidden = true;
   menu.hidden = false;
+  canvas.setAttribute("aria-hidden", "true");
+  canvas.tabIndex = -1;
   document.body.classList.remove("is-voyaging");
   updateMotionPreference();
   setSailButton.focus();
@@ -587,9 +823,70 @@ document.querySelectorAll("[data-menu-action]").forEach((button) => {
   });
 });
 
+mangroveSelectionButton.addEventListener("click", () => {
+  mangroveInventory.selected = !mangroveInventory.selected;
+  updatePlantingPanel();
+  if (reducedMotion.matches) {
+    drawScene(0);
+  }
+});
+plantingButton.addEventListener("click", plantMangrove);
+
+canvas.addEventListener("pointermove", (event) => {
+  if (activeScene !== "coast") {
+    return;
+  }
+
+  const bounds = canvas.getBoundingClientRect();
+  setPlantingPreview({
+    x: ((event.clientX - bounds.left) / bounds.width) * sceneWidth,
+    y: ((event.clientY - bounds.top) / bounds.height) * sceneHeight,
+  });
+});
+
+canvas.addEventListener("pointerdown", (event) => {
+  if (activeScene !== "coast" || (event.pointerType !== "touch" && event.button !== 0)) {
+    return;
+  }
+
+  event.preventDefault();
+  const bounds = canvas.getBoundingClientRect();
+  setPlantingPreview({
+    x: ((event.clientX - bounds.left) / bounds.width) * sceneWidth,
+    y: ((event.clientY - bounds.top) / bounds.height) * sceneHeight,
+  });
+  plantMangrove();
+});
+
 window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
-  if (activeScene !== "coast" || !movementKeys.has(key)) {
+  if (activeScene !== "coast") {
+    return;
+  }
+
+  if (document.activeElement === canvas && event.shiftKey && key.startsWith("arrow")) {
+    event.preventDefault();
+    const step = Math.min(sceneWidth, sceneHeight) * 0.012;
+    const direction = {
+      arrowup: { x: 0, y: -step },
+      arrowdown: { x: 0, y: step },
+      arrowleft: { x: -step, y: 0 },
+      arrowright: { x: step, y: 0 },
+    }[key];
+    setPlantingPreview({
+      x: (plantingPreview ? plantingPreview.x : sailingBoat.x * sceneWidth) + direction.x,
+      y: (plantingPreview ? plantingPreview.y : sailingBoat.y * sceneHeight) + direction.y,
+    });
+    return;
+  }
+
+  if (document.activeElement === canvas && key === "enter") {
+    event.preventDefault();
+    plantMangrove();
+    return;
+  }
+
+  if (!movementKeys.has(key)) {
     return;
   }
 

@@ -13,7 +13,14 @@
     <script src="js/main.js" defer></script>
   </head>
   <body>
-    <canvas class="ocean" id="ocean" aria-hidden="true"></canvas>
+    <canvas
+      class="ocean"
+      id="ocean"
+      aria-label="Island map. Move the pointer to preview a planting site. On this map, use Shift and arrow keys to move the preview, then press Enter to plant."
+      aria-describedby="planting-status"
+      aria-hidden="true"
+      tabindex="-1"
+    ></canvas>
     <div class="scene-shade" aria-hidden="true"></div>
 
     <main class="menu">
@@ -69,6 +76,39 @@
         </div>
         <div class="world-hud__weather"><span></span> CALM TIDES <b>26°</b></div>
       </header>
+      <aside class="mangrove-panel" aria-label="Mangrove planting kit">
+        <div class="mangrove-panel__heading">
+          <span>MANGROVE KIT</span>
+          <span id="seedling-total">8 seedlings</span>
+        </div>
+        <button class="mangrove-item is-selected" id="select-mangrove" type="button" aria-pressed="true">
+          <span class="mangrove-item__icon" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <path d="M16 16v9m0-7c-5 0-8-3-8-8 5 0 8 3 8 8Zm0-3c0-5 3-8 8-8 0 5-3 8-8 8Z" />
+              <path d="M9 26h14M12 29h8" />
+            </svg>
+          </span>
+          <span class="mangrove-item__label">
+            <strong>Red mangrove</strong>
+            <small>Shoreline seedling</small>
+          </span>
+          <span class="mangrove-item__count" id="seedling-count">8</span>
+        </button>
+        <div class="root-coverage">
+          <div class="root-coverage__label">
+            <span>ROOT COVERAGE</span>
+            <strong id="coverage-value">0%</strong>
+          </div>
+          <progress id="coverage-meter" max="100" value="0" aria-label="Shoreline root coverage"></progress>
+        </div>
+        <button class="button button--primary mangrove-plant" id="plant-mangrove" type="button" disabled>
+          Plant seedling
+        </button>
+        <p class="mangrove-panel__status" id="planting-status" role="status" aria-live="polite">
+          Select a seedling, then preview a sandy shoreline.
+        </p>
+        <p class="mangrove-panel__help">Point to a beach, then click to plant. Use Shift + arrows and Enter on the map for keyboard planting.</p>
+      </aside>
       <footer class="world-hud__bottom">
         <p><span></span> A quiet stretch of coast to explore</p>
         <div class="world-hud__controls">
