@@ -5,6 +5,10 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 let animationFrame = 0;
 let sceneWidth = 0;
 let sceneHeight = 0;
+let activeScene = "menu";
+let previousFrame = 0;
+const pressedKeys = new Set();
+const sailingBoat = { x: 0.48, y: 0.66, heading: 0 };
 
 const stars = Array.from({ length: 48 }, (_, index) => {
   const seed = index * 127.1 + 311.7;
@@ -152,8 +156,307 @@ function drawBoat(x, y, scale) {
   context.restore();
 }
 
+function seededValue(seed) {
+  const result = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+  return result - Math.floor(result);
+}
+
+function drawOrganicShape(x, y, radiusX, radiusY, seed, color) {
+  context.beginPath();
+
+  for (let point = 0; point <= 72; point += 1) {
+    const angle = (point / 72) * Math.PI * 2;
+    const shape = 1
+      + Math.sin(angle * 3 + seed) * 0.045
+      + Math.cos(angle * 5 - seed * 0.7) * 0.025;
+    const pointX = x + Math.cos(angle) * radiusX * shape;
+    const pointY = y + Math.sin(angle) * radiusY * shape;
+
+    if (point === 0) {
+      context.moveTo(pointX, pointY);
+    } else {
+      context.lineTo(pointX, pointY);
+    }
+  }
+
+  context.closePath();
+  context.fillStyle = color;
+  context.fill();
+}
+
+function drawMangrove(x, y, size, seed) {
+  context.save();
+  context.lineCap = "round";
+
+  for (let root = -2; root <= 2; root += 1) {
+    context.beginPath();
+    context.moveTo(x + root * size * 0.15, y + size * 0.12);
+    context.quadraticCurveTo(
+      x + root * size * 0.34,
+      y + size * 0.43,
+      x + root * size * 0.5,
+      y + size * 0.68,
+    );
+    context.strokeStyle = "#79583b";
+    context.lineWidth = Math.max(1, size * 0.075);
+    context.stroke();
+  }
+
+  context.beginPath();
+  context.moveTo(x, y + size * 0.35);
+  context.lineTo(x + size * 0.04, y - size * 0.2);
+  context.strokeStyle = "#674c36";
+  context.lineWidth = Math.max(1.5, size * 0.12);
+  context.stroke();
+
+  const canopy = [
+    [-0.38, -0.16, 0.42],
+    [0.02, -0.3, 0.52],
+    [0.42, -0.12, 0.4],
+    [-0.2, 0.12, 0.4],
+    [0.23, 0.14, 0.4],
+  ];
+
+  canopy.forEach(([offsetX, offsetY, radius], index) => {
+    context.beginPath();
+    context.arc(
+      x + offsetX * size,
+      y + offsetY * size,
+      radius * size,
+      0,
+      Math.PI * 2,
+    );
+    context.fillStyle = ["#24583f", "#39784d", "#2d6945"][Math.floor(seededValue(seed + index) * 3)];
+    context.fill();
+  });
+
+  context.restore();
+}
+
+function drawPalm(x, y, size, seed) {
+  const crownX = x + size * 0.08;
+  const crownY = y - size * 1.15;
+
+  context.save();
+  context.lineCap = "round";
+  context.beginPath();
+  context.moveTo(x, y);
+  context.bezierCurveTo(
+    x - size * 0.08,
+    y - size * 0.42,
+    x + size * 0.22,
+    y - size * 0.72,
+    crownX,
+    crownY,
+  );
+  context.strokeStyle = "#795538";
+  context.lineWidth = Math.max(1.5, size * 0.13);
+  context.stroke();
+
+  for (let frond = 0; frond < 7; frond += 1) {
+    const angle = -Math.PI / 2 + (frond / 7) * Math.PI * 2;
+    const length = size * (0.9 + seededValue(seed + frond) * 0.36);
+    const tipX = crownX + Math.cos(angle) * length;
+    const tipY = crownY + Math.sin(angle) * length * 0.7;
+    const controlX = crownX + Math.cos(angle + 0.5) * length * 0.32;
+    const controlY = crownY + Math.sin(angle + 0.5) * length * 0.3;
+
+    context.beginPath();
+    context.moveTo(crownX, crownY);
+    context.quadraticCurveTo(controlX, controlY, tipX, tipY);
+    context.strokeStyle = frond % 2 === 0 ? "#39784d" : "#4c8b55";
+    context.lineWidth = Math.max(1, size * 0.075);
+    context.stroke();
+
+    for (let leaflet = 1; leaflet <= 4; leaflet += 1) {
+      const progress = leaflet / 5;
+      const leafX = crownX + (tipX - crownX) * progress;
+      const leafY = crownY + (tipY - crownY) * progress;
+      const spread = size * 0.16 * (1 - progress * 0.45);
+
+      context.beginPath();
+      context.moveTo(leafX, leafY);
+      context.lineTo(leafX + Math.cos(angle + 1.15) * spread, leafY + Math.sin(angle + 1.15) * spread);
+      context.moveTo(leafX, leafY);
+      context.lineTo(leafX + Math.cos(angle - 1.15) * spread, leafY + Math.sin(angle - 1.15) * spread);
+      context.stroke();
+    }
+  }
+
+  context.restore();
+}
+
+function drawCoastalIsland(x, y, radiusX, radiusY, seed, mangroves) {
+  context.save();
+  context.beginPath();
+  context.ellipse(x, y + radiusY * 0.1, radiusX * 1.22, radiusY * 1.34, 0, 0, Math.PI * 2);
+  context.fillStyle = "rgba(110, 211, 183, 0.16)";
+  context.fill();
+  context.strokeStyle = "rgba(175, 237, 211, 0.34)";
+  context.lineWidth = 1.5;
+  context.stroke();
+
+  drawOrganicShape(x, y + radiusY * 0.1, radiusX, radiusY, seed, "#cfb37a");
+  drawOrganicShape(x, y - radiusY * 0.03, radiusX * 0.84, radiusY * 0.74, seed + 2, "#39774f");
+  drawOrganicShape(x - radiusX * 0.08, y - radiusY * 0.14, radiusX * 0.66, radiusY * 0.53, seed + 4, "#498756");
+
+  for (let patch = 0; patch < 18; patch += 1) {
+    const offsetX = (seededValue(seed + patch * 2) - 0.5) * radiusX * 1.05;
+    const offsetY = (seededValue(seed + patch * 2 + 1) - 0.5) * radiusY * 0.9;
+    const patchRadius = Math.max(1, Math.min(radiusX, radiusY) * (0.025 + seededValue(seed + patch * 3) * 0.035));
+
+    context.beginPath();
+    context.arc(x + offsetX, y + offsetY, patchRadius, 0, Math.PI * 2);
+    context.fillStyle = patch % 2 === 0 ? "rgba(135, 174, 91, 0.42)" : "rgba(34, 96, 63, 0.36)";
+    context.fill();
+  }
+
+  if (mangroves) {
+    for (let tree = 0; tree < 9; tree += 1) {
+      const angle = (tree / 9) * Math.PI * 2 + 0.18;
+      const treeX = x + Math.cos(angle) * radiusX * 0.7;
+      const treeY = y + Math.sin(angle) * radiusY * 0.56;
+      drawMangrove(treeX, treeY, Math.min(radiusX * 0.2, radiusY * 0.38), seed + tree);
+    }
+  } else {
+    const palmCount = radiusX > radiusY * 1.8 ? 3 : 1;
+    for (let palm = 0; palm < palmCount; palm += 1) {
+      const spread = palmCount === 1 ? 0 : (palm - 1) * 0.42;
+      drawPalm(
+        x + spread * radiusX,
+        y + radiusY * 0.24,
+        Math.min(radiusX * 0.21, radiusY * 0.68),
+        seed + palm,
+      );
+    }
+  }
+
+  context.restore();
+}
+
+function drawWaterTexture(time) {
+  context.save();
+  context.lineWidth = 1;
+
+  for (let ripple = 0; ripple < 54; ripple += 1) {
+    const seed = ripple * 7.3;
+    const x = seededValue(seed) * sceneWidth;
+    const y = seededValue(seed + 13) * sceneHeight;
+    const length = 8 + seededValue(seed + 17) * Math.min(sceneWidth * 0.055, 44);
+    const drift = Math.sin(time * 0.28 + seed) * 3;
+
+    context.beginPath();
+    context.moveTo(x + drift, y);
+    context.quadraticCurveTo(x + length / 2 + drift, y - 2, x + length + drift, y);
+    context.strokeStyle = `rgba(194, 235, 219, ${0.08 + seededValue(seed + 21) * 0.13})`;
+    context.stroke();
+  }
+
+  context.restore();
+}
+
+function drawPlayerBoat() {
+  const size = Math.min(sceneWidth, sceneHeight) * 0.022;
+
+  context.save();
+  context.translate(sailingBoat.x * sceneWidth, sailingBoat.y * sceneHeight);
+  context.rotate(sailingBoat.heading);
+  context.scale(size, size);
+
+  context.beginPath();
+  context.ellipse(1.5, 1.8, 0.86, 1.28, 0, 0, Math.PI * 2);
+  context.fillStyle = "rgba(5, 31, 41, 0.22)";
+  context.fill();
+
+  context.beginPath();
+  context.moveTo(0, -1.35);
+  context.quadraticCurveTo(0.72, -0.68, 0.63, 0.55);
+  context.lineTo(0, 1.15);
+  context.lineTo(-0.63, 0.55);
+  context.quadraticCurveTo(-0.72, -0.68, 0, -1.35);
+  context.fillStyle = "#774f36";
+  context.fill();
+  context.strokeStyle = "#f4dfb8";
+  context.lineWidth = 0.08;
+  context.stroke();
+
+  context.beginPath();
+  context.moveTo(-0.04, -0.92);
+  context.lineTo(-0.04, 0.48);
+  context.lineTo(-0.55, 0.42);
+  context.closePath();
+  context.fillStyle = "#fff1d2";
+  context.fill();
+
+  context.beginPath();
+  context.moveTo(0.08, -0.78);
+  context.lineTo(0.08, 0.36);
+  context.lineTo(0.48, 0.34);
+  context.closePath();
+  context.fillStyle = "#e9aa74";
+  context.fill();
+
+  context.restore();
+}
+
+function drawCoastalScene(time) {
+  const water = context.createLinearGradient(0, 0, sceneWidth, sceneHeight);
+  water.addColorStop(0, "#287d88");
+  water.addColorStop(0.47, "#1c7180");
+  water.addColorStop(1, "#14566c");
+  context.fillStyle = water;
+  context.fillRect(0, 0, sceneWidth, sceneHeight);
+
+  const glow = context.createRadialGradient(
+    sceneWidth * 0.47,
+    sceneHeight * 0.51,
+    0,
+    sceneWidth * 0.47,
+    sceneHeight * 0.51,
+    Math.min(sceneWidth, sceneHeight) * 0.76,
+  );
+  glow.addColorStop(0, "rgba(171, 224, 185, 0.14)");
+  glow.addColorStop(1, "rgba(171, 224, 185, 0)");
+  context.fillStyle = glow;
+  context.fillRect(0, 0, sceneWidth, sceneHeight);
+
+  drawWaterTexture(time);
+
+  const unit = Math.min(sceneWidth, sceneHeight);
+  drawCoastalIsland(sceneWidth * 0.76, sceneHeight * 0.3, unit * 0.245, unit * 0.12, 11, true);
+  drawCoastalIsland(sceneWidth * 0.18, sceneHeight * 0.54, unit * 0.16, unit * 0.09, 27, false);
+  drawCoastalIsland(sceneWidth * 0.49, sceneHeight * 0.2, unit * 0.085, unit * 0.043, 43, false);
+  drawCoastalIsland(sceneWidth * 0.91, sceneHeight * 0.7, unit * 0.09, unit * 0.052, 59, false);
+  drawPlayerBoat();
+}
+
+function moveSailingBoat(elapsed) {
+  const horizontal = Number(pressedKeys.has("arrowright") || pressedKeys.has("d"))
+    - Number(pressedKeys.has("arrowleft") || pressedKeys.has("a"));
+  const vertical = Number(pressedKeys.has("arrowdown") || pressedKeys.has("s"))
+    - Number(pressedKeys.has("arrowup") || pressedKeys.has("w"));
+
+  if (!horizontal && !vertical) {
+    return;
+  }
+
+  const magnitude = Math.hypot(horizontal, vertical);
+  const distance = (0.24 * elapsed) / Math.min(sceneWidth, sceneHeight);
+  const deltaX = (horizontal / magnitude) * distance;
+  const deltaY = (vertical / magnitude) * distance;
+
+  sailingBoat.x = Math.max(0.04, Math.min(0.96, sailingBoat.x + deltaX));
+  sailingBoat.y = Math.max(0.12, Math.min(0.88, sailingBoat.y + deltaY));
+  sailingBoat.heading = Math.atan2(deltaY, deltaX) + Math.PI / 2;
+}
+
 function drawScene(time) {
   if (!sceneWidth || !sceneHeight) {
+    return;
+  }
+
+  if (activeScene === "coast") {
+    drawCoastalScene(time);
     return;
   }
 
@@ -208,12 +511,19 @@ function drawScene(time) {
 }
 
 function animate(timestamp) {
-  drawScene(timestamp / 1000);
+  const elapsed = previousFrame
+    ? Math.min((timestamp - previousFrame) / 1000, 0.05)
+    : 0;
+  previousFrame = timestamp;
+  moveSailingBoat(elapsed);
+  drawScene(reducedMotion.matches ? 0 : timestamp / 1000);
   animationFrame = window.requestAnimationFrame(animate);
 }
 
 function updateMotionPreference() {
   window.cancelAnimationFrame(animationFrame);
+  animationFrame = 0;
+  previousFrame = 0;
   if (reducedMotion.matches) {
     drawScene(0);
   } else {
@@ -224,16 +534,50 @@ function updateMotionPreference() {
 const menuDialog = document.querySelector("#menu-dialog");
 const dialogTitle = document.querySelector("#dialog-title");
 const dialogCopy = document.querySelector("#dialog-copy");
+const menu = document.querySelector(".menu");
+const worldScreen = document.querySelector("#world-screen");
+const setSailButton = document.querySelector('[data-menu-action="play"]');
+const movementKeys = new Set(["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d"]);
 
 const menuMessages = {
-  play: ["The tide is turning.", "Your voyage is on the horizon. Check back soon to set sail."],
   explore: ["A world of blue.", "Quiet coves, faraway islands, and little surprises are waiting beyond the horizon."],
   settings: ["A moment of calm.", "Ocean settings and sound controls will be available here soon."],
 };
 
+function startVoyage() {
+  activeScene = "coast";
+  pressedKeys.clear();
+  menu.hidden = true;
+  worldScreen.hidden = false;
+  document.body.classList.add("is-voyaging");
+  updateMotionPreference();
+  document.querySelector(".world-hud__back").focus();
+}
+
+function returnToMenu() {
+  activeScene = "menu";
+  pressedKeys.clear();
+  worldScreen.hidden = true;
+  menu.hidden = false;
+  document.body.classList.remove("is-voyaging");
+  updateMotionPreference();
+  setSailButton.focus();
+}
+
 document.querySelectorAll("[data-menu-action]").forEach((button) => {
   button.addEventListener("click", () => {
-    const message = menuMessages[button.dataset.menuAction];
+    const action = button.dataset.menuAction;
+    if (action === "play") {
+      startVoyage();
+      return;
+    }
+
+    if (action === "home") {
+      returnToMenu();
+      return;
+    }
+
+    const message = menuMessages[action];
     if (!message) {
       return;
     }
@@ -242,6 +586,25 @@ document.querySelectorAll("[data-menu-action]").forEach((button) => {
     menuDialog.showModal();
   });
 });
+
+window.addEventListener("keydown", (event) => {
+  const key = event.key.toLowerCase();
+  if (activeScene !== "coast" || !movementKeys.has(key)) {
+    return;
+  }
+
+  event.preventDefault();
+  pressedKeys.add(key);
+  if (reducedMotion.matches) {
+    moveSailingBoat(1 / 60);
+    drawScene(0);
+  }
+});
+
+window.addEventListener("keyup", (event) => {
+  pressedKeys.delete(event.key.toLowerCase());
+});
+window.addEventListener("blur", () => pressedKeys.clear());
 
 document.querySelector(".menu-dialog__close").addEventListener("click", () => menuDialog.close());
 document.querySelector(".menu-dialog__action").addEventListener("click", () => menuDialog.close());

@@ -58,6 +58,28 @@
       </footer>
     </main>
 
+    <section class="world-hud" id="world-screen" aria-labelledby="world-title" hidden>
+      <header class="world-hud__top">
+        <button class="button button--quiet world-hud__back" type="button" data-menu-action="home">
+          <span aria-hidden="true">←</span> Back to menu
+        </button>
+        <div class="world-hud__place">
+          <p>THE SOUTHERN SHOALS</p>
+          <h1 id="world-title">Saltwind Cove</h1>
+        </div>
+        <div class="world-hud__weather"><span></span> CALM TIDES <b>26°</b></div>
+      </header>
+      <footer class="world-hud__bottom">
+        <p><span></span> A quiet stretch of coast to explore</p>
+        <div class="world-hud__controls">
+          <span>SAIL</span>
+          <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>
+          <span class="world-hud__or">OR</span>
+          <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd>
+        </div>
+      </footer>
+    </section>
+
     <dialog class="menu-dialog" id="menu-dialog" aria-labelledby="dialog-title">
       <button class="menu-dialog__close" type="button" aria-label="Close dialog">×</button>
       <p class="menu-dialog__eyebrow">TIDEBOUND</p>
